@@ -231,15 +231,17 @@ class ResponseGenerator:
 
 
 if __name__ == "__main__":
-    # Model generate: dùng cho extract entities và classify ambiguity
+    from knowno.plan import TaskPlanner
+
     dataset_path = Path(__file__).resolve().parent.parent / "ambik_dataset" / "ambik_test_900.csv"
 
-    llm = LLM("ollama:qwen2.5:32b", {"max_new_tokens": 150, "temperature": 0.7})
+    llm = LLM("ollama:qwen2.5:32b", {"max_new_tokens": 512, "temperature": 0.2})
     embed_model = LLM("ollama:mxbai-embed-large:latest", {})
-    
-    # Trích xuất entity từ step task current và tìm environment phù hợp của task đó
+
+    # Khởi tạo các thành phần pipeline
+    planner = TaskPlanner(llm)                          # sinh plan từ ambiguous task (không cần env)
     extractor = EntityExtractor(llm)
-    env_matcher = EnvironmentMatcher(dataset_path)
+    env_matcher = EnvironmentMatcher(dataset_path)      # vẫn dùng để tìm env cho classify
     embedding_selector = EmbeddingSelector(embed_model)
     classifier = AmbiguityClassifier(llm)
     responder = ResponseGenerator(llm)
@@ -262,8 +264,23 @@ if __name__ == "__main__":
     session_id = session_store.new_session_id()
     print(f"[Session started: {session_id}]")
 
-    task = input("Enter task: ")
-    print(handler.start_task(task))
+    # ---------------------------------------------------------------
+    # Bước 1: Nhận ambiguous task → sinh plan steps (không dùng env)
+    # ---------------------------------------------------------------
+    task = input("Enter ambiguous task: ").strip()
+    print(handler.start_task(task))          # ghi nhận task + tìm env cho classify
+
+    print("\n[Generating plan from task...]")
+    plan_steps = planner.plan(task)
+
+    if not plan_steps:
+        print("[Error] Không sinh được plan. Kết thúc.")
+    else:
+        print(f"\n=== Generated Plan ({len(plan_steps)} steps) ===")
+        for s in plan_steps:
+            label = s.get("target_object") or s.get("action", "")
+            print(f"  {s['step_id']:>2}. {label}")
+        print()
 
     session_store.save_session({
         "session_id": session_id,
@@ -272,28 +289,34 @@ if __name__ == "__main__":
         "history": [],
     })
 
+    # ---------------------------------------------------------------
+    # Bước 2: Xử lý từng plan step qua pipeline classify ambiguity
+    # ---------------------------------------------------------------
+    conversation_history = []
+    step_index = 0          # con trỏ vào plan_steps
     clarification_pending = False
     pending_step = None
     pending_entities = None
     pending_top_objects = None
-    conversation_history = []
 
-    print(f'(Say "{FAREWELL}" to end the session.)')
-    while True:
-        query = input("\nEnter step query: ").strip()
+    print(f'(Say "{FAREWELL}" to end the session early.)\n')
 
-        if query.lower() == FAREWELL:
-            session_store.delete_session(session_id)
-            print("You're welcome! Goodbye.")
-            break
+    while step_index < len(plan_steps):
+        step = plan_steps[step_index]
+        # Lấy mô tả bước hiện tại
+        step_query = step.get("target_object") or step.get("action", f"step {step['step_id']}")
 
-        if not query:
-            continue
-
-        # Nếu đang chờ clarification: re-classify với top_k gốc
+        # Nếu đang chờ clarification từ bước trước: lấy input user trả lời
         if clarification_pending:
+            print(f"Your clarification: ", end="", flush=True)
+            user_input = input().strip()
+            if user_input.lower() == FAREWELL:
+                session_store.delete_session(session_id)
+                print("You're welcome! Goodbye.")
+                break
+
             result = handler.clarify_step(
-                query, pending_step, pending_entities, pending_top_objects,
+                user_input, pending_step, pending_entities, pending_top_objects,
                 history=conversation_history,
             )
             clarification_pending = False
@@ -301,7 +324,9 @@ if __name__ == "__main__":
             pending_entities = None
             pending_top_objects = None
         else:
-            result = handler.handle_step(query, history=conversation_history)
+            # Xử lý step tiếp theo trong plan
+            print(f"--- Step {step['step_id']}: {step_query}")
+            result = handler.handle_step(step_query, history=conversation_history)
 
         entities = result.get("entities", {})
         if isinstance(entities, dict):
@@ -311,35 +336,48 @@ if __name__ == "__main__":
             actions = []
             objects = entities
 
-        print(f"\nActions extracted: {actions}")
-        print(f"Objects extracted: {objects}")
+        print(f"  Actions: {actions}")
+        print(f"  Objects: {objects}")
 
-        print("Top objects:")
-        for i, (obj, score) in enumerate(result['top_objects'], 1):
-            print(f"  {i}. {obj:<30} (score: {score:.4f})")
+        top_objs = result.get("top_objects", [])
+        if top_objs:
+            print("  Top objects:")
+            for i, (obj, score) in enumerate(top_objs, 1):
+                print(f"    {i}. {obj:<30} (score: {score:.4f})")
 
         robot_response = ""
-        if result.get('classification'):
-            cls = result['classification']
-            print(f"\nClassification: {cls['status']}")
-            print(f"  Label: {cls['label']}")
+        if result.get("classification"):
+            cls = result["classification"]
+            print(f"  Classification: {cls['status']}  |  Label: {cls['label']}")
 
-            viable = cls.get('viable_objects', [])
+            viable = cls.get("viable_objects", [])
             if viable:
                 print(f"  Viable Objects: {viable}")
 
             action_str = ", ".join(actions) if actions else ""
-            robot_response = responder.generate(query, cls, action_str, history=conversation_history)
-            print(f"\n Robot: {robot_response}")
+            robot_response = responder.generate(step_query, cls, action_str, history=conversation_history)
+            print(f"\n  Robot: {robot_response}")
 
-            # Nếu vẫn còn mơ hồ, lưu context gốc và chờ clarification
             if cls.get("status") == "Ambiguous":
+                # Bước này mơ hồ → chờ user clarify, KHÔNG tăng step_index
                 clarification_pending = True
-                pending_step = query
+                pending_step = step_query
                 pending_entities = entities
-                pending_top_objects = result.get("top_objects", [])
+                pending_top_objects = top_objs
+            else:
+                # Unambiguous → chuyển sang step tiếp theo
+                step_index += 1
+        else:
+            step_index += 1
 
-        conversation_history.append({"user_message": query, "robot_message": robot_response})
+        conversation_history.append({"user_message": step_query, "robot_message": robot_response})
         conversation_history = conversation_history[-3:]
 
-        session_store.add_turn(session_id, task, handler.environment, query, robot_response)
+        session_store.add_turn(session_id, task, handler.environment, step_query, robot_response)
+        print()
+
+    else:
+        print("=== All plan steps completed. ===")
+
+    session_store.delete_session(session_id)
+    print("Session ended. Goodbye!")
