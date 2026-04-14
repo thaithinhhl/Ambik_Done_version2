@@ -84,15 +84,16 @@ header[data-testid="stHeader"] { background: transparent; }
 .kb-status { color: rgba(255,255,255,0.85); font-size: 12px; margin-top: 1px; }
 
 /* Chat area */
-.kb-chat-area {
+.kb-chat-area-outer {
   background: #ffffff;
-  padding: 16px 14px 8px;
-
-  height: 560px;
-  overflow-y: auto;
+  padding: 0;
   border-radius: 16px;
   margin-top: 18px;
   box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+  overflow: hidden;
+}
+.kb-chat-area-inner {
+    padding: 16px 14px 8px;
 }
 
 /* Bot row */
@@ -112,10 +113,12 @@ header[data-testid="stHeader"] { background: transparent; }
 .kb-bot-bubble {
   background: #f3f4f6;
   color: #111827;
-  padding: 10px 14px;
+  padding: 12px 14px;
   border-radius: 4px 18px 18px 18px;
   font-size: 14px; line-height: 1.5;
   word-break: break-word;
+  position: relative;
+  min-width: 120px;
 }
 
 /* User row */
@@ -221,6 +224,59 @@ header[data-testid="stHeader"] { background: transparent; }
   font-size: 14px !important;
 }
 </style>
+<style>
+/* Stars overlaid in bubble top-right */
+.kb-bot-bubble {
+  position: relative;
+  padding-right: 80px !important; /* room for 5 tiny stars */
+}
+.kb-star-bar {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  display: flex;
+  gap: 2px;
+  z-index: 5;
+}
+.kb-star {
+  font-size: 13px;
+  color: #d1d5db;
+  line-height: 1;
+  user-select: none;
+}
+.kb-star.filled { color: #fbbf24; }
+
+/* Star click buttons beneath bubble (functionality layer) */
+.star-btn-row .stButton > button {
+    background: transparent !important;
+    border: none !important;
+    font-size: 14px !important;
+    padding: 0 2px !important;
+    color: #d1d5db !important;
+    min-height: 0 !important;
+    line-height: 1 !important;
+    box-shadow: none !important;
+    -webkit-text-fill-color: #d1d5db !important;
+}
+.star-btn-row .stButton > button:hover {
+    color: #f59e0b !important;
+    -webkit-text-fill-color: #f59e0b !important;
+}
+.star-btn-row-filled .stButton > button {
+    color: #fbbf24 !important;
+    -webkit-text-fill-color: #fbbf24 !important;
+}
+
+/* Sidebar active session */
+.sidebar-active-btn .stButton > button {
+    background: #ede9fe !important;
+    color: #5b21b6 !important;
+    -webkit-text-fill-color: #5b21b6 !important;
+    border-left: 3px solid #7c3aed !important;
+    font-weight: 700 !important;
+    border-radius: 6px !important;
+}
+</style>
 """, unsafe_allow_html=True)
 
     # ── Pipeline ─────────────────────────────────────────────────────────────
@@ -254,6 +310,9 @@ header[data-testid="stHeader"] { background: transparent; }
             "pending_input": None,
             "minimized": False,
             "last_viable_objects": [],
+            "viewing_mode": False,
+            "session_rating": 0,
+            "active_session_id": None,
         }
         for k, v in defaults.items():
             if k not in st.session_state:
@@ -262,6 +321,49 @@ header[data-testid="stHeader"] { background: transparent; }
     init_state()
     if st.session_state.session_store is None:
         st.session_state.session_store = SessionStore()
+
+    # ── Sidebar: Session Review ──────────────────────────────────────────────
+    with st.sidebar:
+        st.title("🤖 Sessions")
+        if st.button("➕ Start New Chat", use_container_width=True):
+            for k in list(st.session_state.keys()):
+                if k != "session_store":
+                    del st.session_state[k]
+            st.rerun()
+
+        st.divider()
+        st.markdown("**Past Conversations**")
+        all_sessions = st.session_state.session_store.load_all()
+        if not all_sessions:
+            st.info("No recorded sessions yet.")
+        for sess in reversed(all_sessions):
+            s_id = sess["session_id"]
+            s_task = sess.get("task", "No task")[:32] + "..."
+            s_rating = sess.get("rating", 0)
+            rating_str = "⭐" * s_rating if s_rating > 0 else ""
+            label = f"{rating_str} {s_id[:6]}: {s_task}".strip()
+
+            is_active = (st.session_state.active_session_id == s_id)
+            wrapper_class = "sidebar-active-btn" if is_active else ""
+            st.markdown(f'<div class="{wrapper_class}">', unsafe_allow_html=True)
+            if st.button(label, key=f"sidebar_{s_id}", use_container_width=True):
+                st.session_state.active_session_id = s_id
+                st.session_state.session_id = s_id
+                st.session_state.task = sess.get("task")
+                st.session_state.messages = []
+                for idx, turn in enumerate(sess.get("history", [])):
+                    st.session_state.messages.append({"role": "user", "content": turn["user_message"]})
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": turn["robot_message"],
+                        "rating": turn.get("rating", 0),
+                        "turn_index": idx
+                    })
+                st.session_state.stage = "ended"
+                st.session_state.viewing_mode = True
+                st.session_state.session_rating = s_rating
+                st.rerun()
+            st.markdown('</div>', unsafe_allow_html=True)
 
     def add_message(role, content, meta=None):
         st.session_state.messages.append({"role": role, "content": content, "meta": meta})
@@ -297,25 +399,62 @@ header[data-testid="stHeader"] { background: transparent; }
   </div>
 </div>"""
 
-    def render_chat_html(include_thinking: bool = False) -> str:
-        """Build the entire scrollable chat area as one HTML string."""
-        parts = []
-        for msg in st.session_state.messages:
-            if msg["role"] == "user":
-                parts.append(user_html(msg["content"]))
-            else:
-                parts.append(bot_html(msg["content"]))
-        if include_thinking:
-            parts.append(bot_html("⏳ Thinking..."))
-        inner = "\n".join(parts)
+    def bot_html_with_stars(text: str, curr_rating: int) -> str:
+        """Bot bubble with decorative star display overlaid in top-right corner."""
+        stars_html = "".join(
+            f'<span class="kb-star filled">★</span>' if i <= curr_rating
+            else f'<span class="kb-star">☆</span>'
+            for i in range(1, 6)
+        )
         return f"""
-<div class="kb-chat-area" id="kb-chat-scroll">{inner}</div>
-<script>
-(function(){{
-  var d = document.getElementById('kb-chat-scroll');
-  if (d) d.scrollTop = d.scrollHeight;
-}})();
-</script>"""
+<div class="kb-bot-row">
+  <div class="kb-bot-icon">
+    <img src="data:image/png;base64,{ROBOT_AVATAR_B64}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+  </div>
+  <div class="kb-bot-body">
+    <div class="kb-bot-label">{BOT_NAME}</div>
+    <div class="kb-bot-bubble">
+      <div class="kb-star-bar">{stars_html}</div>
+      {_md(text)}
+    </div>
+  </div>
+</div>"""
+
+    def render_chat_ui(include_thinking: bool = False):
+        """Render the scrollable chat area with individual message bubbles and widgets."""
+        with st.container(height=560):
+            for i, msg in enumerate(st.session_state.messages):
+                if msg["role"] == "user":
+                    st.markdown(user_html(msg["content"]), unsafe_allow_html=True)
+                else:
+                    if "turn_index" in msg:
+                        t_idx = msg["turn_index"]
+                        curr_r = msg.get("rating", 0)
+                        # Render bubble with decorative stars in HTML top-right corner
+                        st.markdown(bot_html_with_stars(msg["content"], curr_r), unsafe_allow_html=True)
+                        # Clickable star row — placed right-aligned visually
+                        # space col pushes buttons to the right
+                        sp, sc = st.columns([0.52, 0.48])
+                        with sc:
+                            s_cols = st.columns(5)
+                            for s_i in range(1, 6):
+                                with s_cols[s_i - 1]:
+                                    is_filled = s_i <= curr_r
+                                    fill_class = "star-btn-row-filled" if is_filled else "star-btn-row"
+                                    st.markdown(f'<div class="{fill_class}">', unsafe_allow_html=True)
+                                    lbl = "★" if is_filled else "☆"
+                                    if st.button(lbl, key=f"star_{i}_{s_i}"):
+                                        msg["rating"] = s_i
+                                        st.session_state.session_store.update_turn_rating(
+                                            st.session_state.session_id, t_idx, s_i
+                                        )
+                                        st.rerun()
+                                    st.markdown('</div>', unsafe_allow_html=True)
+                    else:
+                        st.markdown(bot_html(msg["content"]), unsafe_allow_html=True)
+
+            if include_thinking:
+                st.markdown(bot_html("⏳ Thinking..."), unsafe_allow_html=True)
 
     # ── Process pending input ─────────────────────────────────────────────────
     def process_pending():
@@ -348,10 +487,9 @@ header[data-testid="stHeader"] { background: transparent; }
 
         elif stage == "chatting":
             if user_input.strip().lower() == FAREWELL:
-                store.delete_session(st.session_state.session_id)
                 st.session_state.stage = "ended"
                 st.session_state.last_viable_objects = []
-                add_message("assistant", "You're welcome! Session ended. Goodbye! 👋")
+                add_message("assistant", "You're welcome! Session ended. Please rate my performance below! 👋")
                 st.session_state.pending_input = None
                 return
 
@@ -409,6 +547,11 @@ header[data-testid="stHeader"] { background: transparent; }
                     st.session_state.last_viable_objects = []
 
             final_response = robot_response or "Done. What's next?"
+            
+            # Find the new turn index before adding it
+            curr_sess = store.load_session(st.session_state.session_id)
+            new_turn_idx = len(curr_sess["history"]) if curr_sess else 0
+
             st.session_state.conversation_history.append(
                 {"user_message": user_input, "robot_message": final_response}
             )
@@ -417,7 +560,11 @@ header[data-testid="stHeader"] { background: transparent; }
                 st.session_state.session_id, st.session_state.task,
                 handler.environment, user_input, final_response,
             )
+            
             add_message("assistant", final_response, meta)
+            # Tag the last message with turn info
+            st.session_state.messages[-1]["turn_index"] = new_turn_idx
+            st.session_state.messages[-1]["rating"] = 0
 
         st.session_state.pending_input = None
 
@@ -458,14 +605,12 @@ header[data-testid="stHeader"] { background: transparent; }
     if st.session_state.minimized:
         st.caption("Chat minimized — click □ to expand.")
     else:
-        # ── Chat frame: ONE single st.markdown call keeps all bubbles inside ──
+        # Use our new individual bubble renderer
+        render_chat_ui(include_thinking=(st.session_state.pending_input is not None))
+        
         if st.session_state.pending_input is not None:
-            # Show messages + thinking bubble, then process
-            st.markdown(render_chat_html(include_thinking=True), unsafe_allow_html=True)
             process_pending()
             st.rerun()
-        else:
-            st.markdown(render_chat_html(include_thinking=False), unsafe_allow_html=True)
 
         # Quick-reply pills (viable objects when ambiguous)
         viable = st.session_state.last_viable_objects
@@ -498,7 +643,23 @@ header[data-testid="stHeader"] { background: transparent; }
             # Session id nhỏ phía dưới khung text
             if st.session_state.session_id:
                 st.caption(f"Session ID: `{st.session_state.session_id}`")
-        else:
+        
+        # Star Rating UI
+        if stage == "ended":
+            st.write("---")
+            st.markdown("<div style='text-align: center; color: #7c3aed; font-weight: 600; margin-bottom: 5px;'>Rate this session</div>", unsafe_allow_html=True)
+            cols = st.columns([1,1,1,1,1])
+            for i in range(1, 6):
+                with cols[i-1]:
+                    st.markdown('<div class="star-col">', unsafe_allow_html=True)
+                    star_label = "★" if i <= st.session_state.session_rating else "☆"
+                    if st.button(star_label, key=f"star_{i}"):
+                        st.session_state.session_rating = i
+                        st.session_state.session_store.update_rating(st.session_state.session_id, i)
+                        st.rerun()
+                    st.markdown('</div>', unsafe_allow_html=True)
+
+        if stage == "ended":
             with st.container():
                 st.markdown('<div class="new-session-btn">', unsafe_allow_html=True)
                 if st.button("🔄 Start new session", use_container_width=True):

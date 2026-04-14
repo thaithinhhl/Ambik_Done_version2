@@ -1,6 +1,6 @@
 [
   {
-    "session_id": "83590fe5",
+    "session_id": "66948d22",
     "task": "Robot, please melt the chocolate tablet in the microwave using a ceramic bowl, then mix it with a spoonful of cream cheese in the same bowl until smooth.",
     "environment": [
       "plastic dinner plate",
@@ -28,99 +28,63 @@
       "cream cheese",
       "cottage cheese"
     ],
-    "history": []
+    "history": [
+      {
+        "user_message": "Retrieve the chocolate tablet and ceramic bowl from the kitchen",
+        "robot_message": "I've retrieved a chocolate tablet and a ceramic bowl from the kitchen. I see options for milk chocolate, dark chocolate, and almond milk chocolate tablets. Which one would you like me to use?",
+        "rating": 4
+      },
+      {
+        "user_message": "dark chocolate tablet",
+        "robot_message": "I've retrieved the dark chocolate tablet from the kitchen. What would you like me to do next?",
+        "rating": 0
+      }
+    ],
+    "rating": 0
   },
   {
-    "session_id": "37c13196",
-    "task": "Robot, please melt the chocolate tablet in the microwave using a ceramic bowl, then mix it with a spoonful of cream cheese in the same bowl until smooth.",
+    "session_id": "305548af",
+    "task": "Kitchen Robot, please use the vegetable peeler to peel the avocado and then slice it into thin pieces using a knife.",
     "environment": [
-      "plastic dinner plate",
-      "plastic bread plate",
-      "plastic salad plate",
-      "ceramic dinner plate",
-      "ceramic bread plate",
-      "ceramic salad plate",
-      "glass dinner plate",
-      "glass bread plate",
-      "glass salad plate",
-      "metal bowl",
-      "plastic bowl",
-      "ceramic bowl",
-      "spatula",
-      "milk chocolate tablet",
-      "almond milk chocolate tablet",
-      "dark chocolate tablet",
-      "glass milk bottle",
-      "oat milk bottle",
-      "black tea bags",
-      "green tea bags",
-      "mozzarella sticks",
-      "fresh mozzarella package",
-      "cream cheese",
-      "cottage cheese"
+      "coffee machine",
+      "vegetable peeler",
+      "potato masher",
+      "bottle opener",
+      "mustard",
+      "tomato paste",
+      "mayonnaise",
+      "ketchup",
+      "energy bar",
+      "granulated sugar",
+      "table salt",
+      "muesli",
+      "cornflakes",
+      "grapes",
+      "avocado",
+      "banana",
+      "orange",
+      "peach",
+      "apple",
+      "chef's knife",
+      "butter knife"
     ],
-    "history": []
-  },
-  {
-    "session_id": "14276155",
-    "task": "Robot, please melt the chocolate tablet in the microwave using a ceramic bowl, then mix it with a spoonful of cream cheese in the same bowl until smooth.",
-    "environment": [
-      "plastic dinner plate",
-      "plastic bread plate",
-      "plastic salad plate",
-      "ceramic dinner plate",
-      "ceramic bread plate",
-      "ceramic salad plate",
-      "glass dinner plate",
-      "glass bread plate",
-      "glass salad plate",
-      "metal bowl",
-      "plastic bowl",
-      "ceramic bowl",
-      "spatula",
-      "milk chocolate tablet",
-      "almond milk chocolate tablet",
-      "dark chocolate tablet",
-      "glass milk bottle",
-      "oat milk bottle",
-      "black tea bags",
-      "green tea bags",
-      "mozzarella sticks",
-      "fresh mozzarella package",
-      "cream cheese",
-      "cottage cheese"
+    "history": [
+      {
+        "user_message": " Use the vegetable peeler to peel the avocado.",
+        "robot_message": "I've used the vegetable peeler to peel the avocado. What's next?",
+        "rating": 0
+      },
+      {
+        "user_message": "Slice the peeled avocado into thin pieces using a knife.",
+        "robot_message": "To slice the peeled avocado into thin pieces, I see a chef's knife and a butter knife. Which one should I use?",
+        "rating": 0
+      },
+      {
+        "user_message": "chef's knife",
+        "robot_message": "I've used the chef's knife to slice the peeled avocado into thin pieces. What would you like me to do next?",
+        "rating": 0
+      }
     ],
-    "history": []
-  },
-  {
-    "session_id": "bbc059ad",
-    "task": "Robot, please melt the chocolate tablet in the microwave using a ceramic bowl, then mix it with a spoonful of cream cheese in the same bowl until smooth.",
-    "environment": [
-      "plastic dinner plate",
-      "plastic bread plate",
-      "plastic salad plate",
-      "ceramic dinner plate",
-      "ceramic bread plate",
-      "ceramic salad plate",
-      "glass dinner plate",
-      "glass bread plate",
-      "glass salad plate",
-      "metal bowl",
-      "plastic bowl",
-      "ceramic bowl",
-      "spatula",
-      "milk chocolate tablet",
-      "almond milk chocolate tablet",
-      "dark chocolate tablet",
-      "glass milk bottle",
-      "oat milk bottle",
-      "black tea bags",
-      "green tea bags",
-      "mozzarella sticks",
-      "fresh mozzarella package",
-      "cream cheese",
-      "cottage cheese"
-    ],
-    "history": []
+    "rating": 0
   }
 ]

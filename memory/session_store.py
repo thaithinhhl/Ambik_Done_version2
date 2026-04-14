@@ -27,8 +27,32 @@ class SessionStore:
         if existing:
             existing.update(session)
         else:
+            if "rating" not in session:
+                session["rating"] = 0
             all_sessions.append(session)
         HISTORY_FILE.write_text(json.dumps(all_sessions, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def load_session(self, session_id):
+        all_sessions = self.load_all()
+        return next((s for s in all_sessions if s["session_id"] == session_id), None)
+
+    def update_rating(self, session_id, rating):
+        all_sessions = self.load_all()
+        session = next((s for s in all_sessions if s["session_id"] == session_id), None)
+        if session:
+            session["rating"] = rating
+            HISTORY_FILE.write_text(json.dumps(all_sessions, ensure_ascii=False, indent=2), encoding="utf-8")
+            return True
+        return False
+
+    def update_turn_rating(self, session_id, turn_index, rating):
+        all_sessions = self.load_all()
+        session = next((s for s in all_sessions if s["session_id"] == session_id), None)
+        if session and 0 <= turn_index < len(session["history"]):
+            session["history"][turn_index]["rating"] = rating
+            HISTORY_FILE.write_text(json.dumps(all_sessions, ensure_ascii=False, indent=2), encoding="utf-8")
+            return True
+        return False
 
     def delete_session(self, session_id):
         all_sessions = self.load_all()
@@ -44,7 +68,13 @@ class SessionStore:
                 "task": task,
                 "environment": environment,
                 "history": [],
+                "rating": 0
             }
             all_sessions.append(session)
-        session["history"].append({"user_message": user_message, "robot_message": robot_message})
+        # Each turn now includes a rating field
+        session["history"].append({
+            "user_message": user_message, 
+            "robot_message": robot_message,
+            "rating": 0
+        })
         HISTORY_FILE.write_text(json.dumps(all_sessions, ensure_ascii=False, indent=2), encoding="utf-8")
